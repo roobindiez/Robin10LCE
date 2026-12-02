@@ -1,0 +1,449 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Robin Díez</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1d191a; color: #e8fc74; overflow: hidden; font-family: Georgia, serif; user-select: none; cursor: pointer; }
+  canvas { position: fixed; inset: 0; display: block; touch-action: none; }
+  #title { position: fixed; top: 24px; left: 28px; z-index: 2; font-size: 16px; letter-spacing: 0.04em; opacity: 0.92; pointer-events: none; }
+  #author {
+    position: fixed;
+    top: 25px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 2;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 13px;
+    font-weight: 400;
+    letter-spacing: 0.16em;
+    color: #e8fc74;
+    opacity: 0.72;
+    pointer-events: none;
+  }
+  #snd { position: fixed; top: 24px; right: 28px; z-index: 2; font-size: 15px; letter-spacing: 0.04em; opacity: 0.85; cursor: pointer; transition: opacity 0.3s; }
+  #snd:hover { opacity: 1; }
+</style>
+</head>
+<body>
+  <div id="title">1</div>
+  <div id="author">Robin Díez</div>
+  <div id="snd">sonido : no</div>
+  <canvas id="c"></canvas>
+  <audio id="audioRoom" src="habitacion.m4a" loop preload="auto"></audio>
+  <audio id="audioStreet" src="calle.m4a" loop preload="auto"></audio>
+
+  <script>
+    const TEXT = "El proyecto que presento para la Casa Encendida, parte de mi historia personal que refleja la inestabilidad y efervescencia de muchas otras vidas jóvenes durante las últimas décadas y con las que comparto vivencias. Mi llegada a Madrid, cuando tenía dieciocho años, se produjo en 2020 y fue a una ciudad completamente cerrada por la pandemia en la que el espacio público había desaparecido. Era una ciudad sin calles pero llena de habitaciones. Desde mi nueva habitación, decorada con todo lo que había conseguido embutir en la maleta más grande que puedes meter en un ALSA, empecé a descubrir Madrid a través de mi ventana. Mientras esperaba poder salir a vivirla, aquel cuartito propio se convirtió en mi primera casa y, por extensión, mi primer piso se convirtió en mi primer barrio. Con la excusa del toque de queda, toda una generación se agolpaba en pisos minúsculos y las noches se alargaban en espacios improvisados de encuentro. Cuando el casero aprovechaba el salón para meter una habitación más, con unos cojines y un pallet nos inventábamos un sofá DIY en el recibidor y nos juntábamos a ver ANHQV, una serie de cuando la gente podía vivir en Malasaña. Creo que, debido a las sucesivas crisis vividas (incluida la de vivienda), toda mi generación ha desarrollado un gusto por formas de cultura que nacen de lo íntimo y lo crudo. Expresiones sin filtros, que combinan lo digital y lo analógico, con las que crear una pequeña madriguera en la que construir nuestros propios universos: series, libros, música, pinturas... Un espacio para compartir cultura de una manera perezosa mientras esperábamos el fin del mundo. Cuando desaparecieron las últimas medidas por el COVID apareció la posibilidad de mezclarnos, mutando y contaminándonos. Estábamos descubriendo las calles y yo, como chico trans, comprendí con el roce urbano de Madrid que una transición no sólo transforma la relación de una persona con su propio cuerpo o su identidad, sino también con el espacio y las posibilidades reales de habitarlo. Descubrir que no tengo la necesidad de ser un hombre normativo para ocupar lo público, me ha motivado a crear espacios donde haya lugar para la vulnerabilidad pública. Ser persona trans me ha conectado con ciertos temas que son claves para mi generación en el ámbito urbano: la tensión entre visibilidad y seguridad, entre corporalidad, accesibilidad y la eliminación de las fronteras entre lo público y lo privado. Algo que compartimos mi generación, debido a la crisis de vivienda, es la domesticación de la ciudad. Somos una generación entrenada en buscar espacios urbanos que nos recuerden a nuestra habitación: Cafeterías donde hacer trabajos de la universidad, bibliotecas donde jugar a las cartas, escaparates en los que practicar los bailes o centros que invitan a permanecer sin tener una actividad concreta como La Casa Encendida. Una domesticidad expandida basada en una cuidadanía trans, plural, autónoma y orientada a apreciar y conservar las diferencias. Lo que traigo a puwerty es una serie de actividades que mezclan la intimidad expansiva de mi generación (en las redes sociales o las calles), mezclada con el optimismo por los lugares públicos de una nueva generación de activistas. La habitación y la calle como espacios de activismo, cooperación y pertinencia. La calle y la habitación como lugares de pertenencia y hospitalidad, abiertos a la diferencia y a la confianza colectiva. ";
+    const chars = TEXT.replace(/\s+/g, ' ');
+
+    const canvas = document.getElementById('c');
+    const ctx = canvas.getContext('2d');
+    const titleEl = document.getElementById('title');
+    const sndEl = document.getElementById('snd');
+
+    let W = canvas.width = window.innerWidth;
+    let H = canvas.height = window.innerHeight;
+    window.addEventListener('resize', () => {
+      W = canvas.width = window.innerWidth;
+      H = canvas.height = window.innerHeight;
+    });
+
+    function makeBuilder() {
+      const list = new Array();
+      let idx = 0;
+      function nextChar() {
+        let ch = chars[idx % chars.length];
+        idx++;
+        if (ch === ' ') { ch = chars[idx % chars.length]; idx++; }
+        return ch;
+      }
+      function add(x, y, z, r, g, b, alpha, size, canFloat, fixedChar, isReveal) {
+        const shade = (fixedChar || isReveal) ? 1.0 : (0.85 + Math.random() * 0.22);
+        list.push({
+          bx: x, by: y, bz: z,
+          r: Math.min(255, Math.round(r * shade)),
+          g: Math.min(255, Math.round(g * shade)),
+          b: Math.min(255, Math.round(b * shade)),
+          a: alpha, size: size, float: canFloat,
+          ch: fixedChar || nextChar(),
+          isText: !!isReveal
+        });
+      }
+      function box(w, h, d, cx, cy, cz, count, r, g, b, hollow, alpha, size, canFloat, isReveal) {
+        for (let i = 0; i < count; i++) {
+          let x = (Math.random() - 0.5) * w, y = (Math.random() - 0.5) * h, z = (Math.random() - 0.5) * d;
+          if (hollow) {
+            const f = Math.floor(Math.random() * 3);
+            if (f === 0) x = Math.sign(x || 1) * (w / 2);
+            else if (f === 1) y = Math.sign(y || 1) * (h / 2);
+            else z = Math.sign(z || 1) * (d / 2);
+          }
+          add(cx + x, cy + y, cz + z, r, g, b, alpha, size, canFloat, null, isReveal);
+        }
+      }
+      function cone(rt, rb, h, cx, cy, cz, count, r, g, b, hollow, alpha, size, isReveal) {
+        for (let i = 0; i < count; i++) {
+          const ang = Math.random() * Math.PI * 2, t = Math.random(), y = (t - 0.5) * h;
+          const rMax = rb + (rt - rb) * t, rad = hollow ? rMax : Math.sqrt(Math.random()) * rMax;
+          add(cx + Math.cos(ang) * rad, cy + y, cz + Math.sin(ang) * rad, r, g, b, alpha, size, true, null, isReveal);
+        }
+      }
+      function limb(x0, y0, z0, x1, y1, z1, r0, r1, count, r, g, b) {
+        for (let i = 0; i < count; i++) {
+          const t = Math.random();
+          const ang = Math.random() * Math.PI * 2;
+          const rad = (r0 + (r1 - r0) * t) * Math.sqrt(Math.random());
+          const px = x0 + (x1 - x0) * t + Math.cos(ang) * rad;
+          const py = y0 + (y1 - y0) * t;
+          const pz = z0 + (z1 - z0) * t + Math.sin(ang) * rad;
+          add(px, py, pz, r, g, b, 0.96, 9.0, true, null, true);
+        }
+      }
+      function sphere(cx, cy, cz, rad, count, r, g, b) {
+        for (let i = 0; i < count; i++) {
+          const u = Math.random() * Math.PI * 2, v = Math.acos(2 * Math.random() - 1);
+          add(cx + rad * Math.sin(v) * Math.cos(u), cy + rad * Math.cos(v), cz + rad * Math.sin(v) * Math.sin(u), r, g, b, 1.0, 9.5, true, null, true);
+        }
+      }
+      function person(x, y, z, r, g, b, sitting, faceX) {
+        const startIdx = list.length;
+        const headY = y + (sitting ? 1.18 : 1.62);
+        sphere(x, headY, z, 0.135, 46, r, g, b);
+        cone(0.04, 0.04, 0.08, x, headY - 0.16, z, 10, r, g, b, false, 0.95, 8.5, true);
+        const torsoY = y + (sitting ? 0.76 : 1.14);
+        cone(0.20, 0.12, 0.58, x, torsoY, z, 95, r, g, b, true, 1.0, 9.5, true);
+
+        if (sitting) {
+          if (faceX) {
+            cone(0.035, 0.03, 0.44, x + 0.05, torsoY - 0.02, z - 0.21, 22, r, g, b, false, 0.92, 8.5, true);
+            cone(0.035, 0.03, 0.44, x + 0.05, torsoY - 0.02, z + 0.21, 22, r, g, b, false, 0.92, 8.5, true);
+            box(0.38, 0.08, 0.24, x + 0.18, y + 0.46, z, 38, r, g, b, false, 0.95, 8.8, true, true);
+            cone(0.045, 0.035, 0.44, x + 0.35, y + 0.22, z - 0.07, 22, r, g, b, false, 0.95, 8.5, true);
+            cone(0.045, 0.035, 0.44, x + 0.35, y + 0.22, z + 0.07, 22, r, g, b, false, 0.95, 8.5, true);
+          } else {
+            box(0.24, 0.08, 0.38, x, y + 0.46, z + 0.18, 38, r, g, b, false, 0.95, 8.8, true, true);
+            cone(0.045, 0.035, 0.44, x - 0.07, y + 0.22, z + 0.35, 22, r, g, b, false, 0.95, 8.5, true);
+            cone(0.045, 0.035, 0.44, x + 0.07, y + 0.22, z + 0.35, 22, r, g, b, false, 0.95, 8.5, true);
+          }
+        } else {
+          cone(0.06, 0.045, 0.84, x - 0.08, y + 0.42, z, 36, r, g, b, false, 0.98, 9.0, true);
+          cone(0.06, 0.045, 0.84, x + 0.08, y + 0.42, z, 36, r, g, b, false, 0.98, 9.0, true);
+          cone(0.038, 0.03, 0.50, x - 0.23, torsoY - 0.04, z + 0.08, 28, r, g, b, false, 0.95, 8.8, true);
+          cone(0.038, 0.03, 0.50, x + 0.23, torsoY - 0.04, z - 0.08, 28, r, g, b, false, 0.95, 8.8, true);
+        }
+
+        for (let k = startIdx; k < list.length; k++) {
+          list[k].isHuman = true;
+          list[k].humanPhase = x * 2 + z;
+        }
+      }
+function cozyPair(r, g, b) {
+const startIdx = list.length;
+sphere(-0.62, 1.38, -0.42, 0.135, 50, r, g, b);
+limb(-0.62, 1.24, -0.42, -0.68, 0.68, -0.48, 0.15, 0.19, 105, r, g, b);
+limb(-0.74, 1.16, -0.44, -0.44, 0.98, -0.42, 0.04, 0.035, 26, r, g, b);
+limb(-0.56, 1.14, -0.36, -0.62, 0.72, -0.18, 0.04, 0.035, 26, r, g, b);
+limb(-0.74, 0.68, -0.44, -0.76, 0.52, 0.02, 0.06, 0.05, 32, r, g, b);
+limb(-0.76, 0.52, 0.02, -0.78, 0.05, 0.08, 0.05, 0.04, 30, r, g, b);
+limb(-0.60, 0.68, -0.44, -0.58, 0.52, 0.02, 0.06, 0.05, 32, r, g, b);
+limb(-0.58, 0.52, 0.02, -0.54, 0.05, 0.06, 0.05, 0.04, 30, r, g, b);
+sphere(-0.44, 1.22, -0.56, 0.135, 50, r, g, b);
+limb(-0.36, 1.10, -0.62, -0.02, 0.72, -0.96, 0.15, 0.18, 105, r, g, b);
+limb(-0.38, 1.04, -0.54, -0.58, 0.84, -0.38, 0.04, 0.035, 26, r, g, b);
+limb(-0.24, 1.02, -0.70, -0.06, 0.76, -0.72, 0.04, 0.035, 24, r, g, b);
+limb(-0.04, 0.72, -0.92, -0.22, 0.68, -1.42, 0.06, 0.045, 34, r, g, b);
+limb(0.06, 0.72, -0.98, 0.14, 0.68, -1.52, 0.06, 0.045, 34, r, g, b);
+for (let k = startIdx; k < list.length; k++) {
+list[k].isHuman = true;
+list[k].humanPhase = k < startIdx + 269 ? 0.0 : 1.8;
+}
+}
+return { list, add, box, cone, person, cozyPair };
+}
+function buildRoom() {
+const b = makeBuilder(), room = 5.2, wallH = 3.0;
+const lr = 169, lg = 133, lb = 240;
+b.box(room, 0.01, room, 0, 0, 0, 900, lr, lg, lb, false, 0.44, 8.2, false, false);
+b.box(room, wallH, 0.01, 0, wallH / 2, -room / 2, 540, lr, lg, lb, false, 0.38, 8.2, false, false);
+b.box(0.01, wallH, room, -room / 2, wallH / 2, 0, 540, lr, lg, lb, false, 0.38, 8.2, false, false);
+const dX = -room / 2 + 0.03, dZ = 0.85, dW = 1.05, dH = 2.15;
+b.box(0.04, dH, dW, dX, dH / 2, dZ, 440, lr, lg, lb, true, 0.92, 9.5, true, false);
+b.box(0.18, 0.01, dW, dX + 0.09, 0.01, dZ, 55, lr, lg, lb, false, 0.85, 9.5, true, false);
+b.cone(0.04, 0.04, 0.06, dX + 0.06, 1.02, dZ + 0.36, 25, lr, lg, lb, false, 1.0, 11.0, false);
+const bX = -0.35, bZ = -1.25;
+b.box(0.07, 0.38, 0.07, bX - 0.72, 0.19, bZ - 1.05, 28, lr, lg, lb, true, 0.88, 9.0, true, false);
+b.box(0.07, 0.38, 0.07, bX + 0.72, 0.19, bZ - 1.05, 28, lr, lg, lb, true, 0.88, 9.0, true, false);
+b.box(0.07, 0.38, 0.07, bX - 0.72, 0.19, bZ + 1.05, 28, lr, lg, lb, true, 0.88, 9.0, true, false);
+b.box(0.07, 0.38, 0.07, bX + 0.72, 0.19, bZ + 1.05, 28, lr, lg, lb, true, 0.88, 9.0, true, false);
+b.box(1.52, 0.09, 2.2, bX, 0.38, bZ, 280, lr, lg, lb, true, 0.88, 9.0, true, false);
+b.box(1.56, 0.9, 0.06, bX, 0.8, bZ - 1.08, 240, lr, lg, lb, true, 0.88, 9.0, true, false);
+b.box(1.46, 0.22, 2.12, bX, 0.53, bZ, 800, lr, lg, lb, true, 0.95, 9.5, true, false);
+for (let i = 0; i < 620; i++) {
+const rx = (Math.random() - 0.5) * 1.5, rz = (Math.random() - 0.35) * 1.6;
+b.add(bX + rx, 0.65 + Math.sin(rx * 5.5) * 0.02 + Math.cos(rz * 4.5) * 0.015, bZ + 0.22 + rz, lr, lg, lb, 0.85, 9.2, true, null, false);
+}
+for (let i = 0; i < 240; i++) {
+const u = (Math.random() - 0.5) * 2, v = (Math.random() - 0.5) * 2, w = (Math.random() - 0.5) * 2;
+const puff = Math.cos(u * 1.2) * Math.cos(w * 1.2);
+b.add(bX + u * 0.45, 0.68 + v * 0.065 * puff, bZ - 0.72 + w * 0.22, lr, lg, lb, 0.98, 9.8, true, null, false);
+}
+const nX = -1.85, nZ = -1.65;
+b.cone(0.24, 0.28, 0.04, nX, 0.02, nZ, 105, lr, lg, lb, false, 0.95, 8.2, false);
+b.cone(0.018, 0.022, 1.55, nX, 0.8, nZ, 190, lr, lg, lb, false, 0.95, 7.8, false);
+b.cone(0.16, 0.28, 0.32, nX, 1.65, nZ, 300, lr, lg, lb, true, 1.0, 7.8, false);
+for (let i = 0; i < 100; i++) {
+const t = Math.random(), y = 1.52 - t * 1.45, rad = 0.16 + t * 0.85, ang = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * rad;
+b.add(nX + Math.cos(ang) * r, y, nZ + Math.sin(ang) * r, lr, lg, lb, (1 - t) * 0.42, 7.0, true, null, false);
+}
+const tX = 1.45, tZ = -1.65, tW = 1.35, tD = 0.75, tH = 0.76;
+b.box(tW, 0.05, tD, tX, tH, tZ, 300, lr, lg, lb, true, 0.88, 9.0, true, false);
+const lx = tW / 2 - 0.06, lz = tD / 2 - 0.06;
+b.box(0.05, tH, 0.05, tX - lx, tH / 2, tZ - lz, 36, lr, lg, lb, true, 0.88, 9.0, true, false);
+b.box(0.05, tH, 0.05, tX + lx, tH / 2, tZ - lz, 36, lr, lg, lb, true, 0.88, 9.0, true, false);
+b.box(0.05, tH, 0.05, tX - lx, tH / 2, tZ + lz, 36, lr, lg, lb, true, 0.88, 9.0, true, false);
+b.box(0.05, tH, 0.05, tX + lx, tH / 2, tZ + lz, 36, lr, lg, lb, true, 0.88, 9.0, true, false);
+b.cozyPair(232, 252, 116);
+const wallLines = new Array();
+wallLines.push("los jóvenes son nómadas que se adaptan");
+wallLines.push("a cualquier espacio porque no tienen ninguno.");
+wallLines.push("transforman cualquier lugar en una habitación,");
+for (let row = 0; row < wallLines.length; row++) {
+const line = wallLines[row];
+const yPos = 2.22 - row * 0.17;
+const stepX = 0.095;
+const startX = ((line.length - 1) * stepX) / 2;
+for (let cIdx = 0; cIdx < line.length; cIdx++) {
+const ch = line[cIdx];
+if (ch !== ' ') {
+b.add(startX - cIdx * stepX, yPos, -room / 2 + 0.04, 232, 252, 116, 1.0, 14.5, false, ch, true);
+}
+}
+}
+return b.list;
+}
+function buildStreet() {
+const b = makeBuilder();
+const lr = 169, lg = 133, lb = 240;
+b.box(3.8, 0.01, 14, 0, 0, 0, 1250, lr, lg, lb, false, 0.44, 8.5, false, false);
+b.box(1.5, 0.16, 14, -2.65, 0.08, 0, 850, lr, lg, lb, true, 0.62, 8.8, false, false);
+b.box(1.5, 0.16, 14, 2.65, 0.08, 0, 850, lr, lg, lb, true, 0.62, 8.8, false, false);
+const mX = 0.65, mZ = 1.65, mR = 0.44;
+b.cone(mR, mR, 0.02, mX, 0.015, mZ, 95, lr, lg, lb, true, 0.95, 8.8, false);
+b.cone(mR * 0.86, mR * 0.86, 0.02, mX, 0.015, mZ, 75, lr, lg, lb, true, 0.85, 8.2, false);
+for (let g = -0.24; g <= 0.24; g += 0.12) {
+b.box(0.52, 0.01, 0.02, mX, 0.015, mZ + g, 14, lr, lg, lb, false, 0.85, 8.0, false, false);
+}
+const lamps = new Array();
+lamps.push({ x: -2.05, z: -3.6, dir: 1 });
+lamps.push({ x: 2.05,  z: 0.0,  dir: -1 });
+lamps.push({ x: -2.05, z: 3.6,  dir: 1 });
+for (let k = 0; k < lamps.length; k++) {
+const L = lamps[k], headX = L.x + L.dir * 0.55;
+b.cone(0.035, 0.045, 2.9, L.x, 1.6, L.z, 180, lr, lg, lb, false, 0.9, 9.0, false);
+b.box(0.55, 0.035, 0.035, L.x + L.dir * 0.27, 3.05, L.z, 50, lr, lg, lb, false, 0.9, 9.0, true, false);
+b.cone(0.09, 0.16, 0.16, headX, 2.98, L.z, 110, lr, lg, lb, true, 1.0, 10.2, false);
+for (let i = 0; i < 160; i++) {
+const t = Math.random(), y = 2.92 - t * 2.85, rad = 0.12 + t * 1.15, ang = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * rad;
+b.add(headX + Math.cos(ang) * r, y, L.z + Math.sin(ang) * r, lr, lg, lb, (1 - t) * 0.58, 8.8, true, null, false);
+}
+}
+const bkX = -2.45, bkZ = -1.65;
+b.box(0.46, 0.05, 1.85, bkX, 0.52, bkZ, 145, lr, lg, lb, true, 0.92, 9.0, false, false);
+b.box(0.05, 0.42, 1.85, bkX - 0.21, 0.75, bkZ, 125, lr, lg, lb, true, 0.92, 9.0, false, false);
+b.box(0.05, 0.36, 0.05, bkX - 0.16, 0.34, bkZ - 0.8, 20, lr, lg, lb, false, 0.88, 8.5, false, false);
+b.box(0.05, 0.36, 0.05, bkX + 0.16, 0.34, bkZ - 0.8, 20, lr, lg, lb, false, 0.88, 8.5, false, false);
+b.box(0.05, 0.36, 0.05, bkX - 0.16, 0.34, bkZ + 0.8, 20, lr, lg, lb, false, 0.88, 8.5, false, false);
+b.box(0.05, 0.36, 0.05, bkX + 0.16, 0.34, bkZ + 0.8, 20, lr, lg, lb, false, 0.88, 8.5, false, false);
+b.person(bkX, 0.16, bkZ - 0.58, 232, 252, 116, true, true);
+b.person(bkX, 0.16, bkZ,        232, 252, 116, true, true);
+b.person(bkX, 0.16, bkZ + 0.58, 232, 252, 116, true, true);
+b.person(bkX + 0.78, 0.16, bkZ - 0.35, 232, 252, 116, false, false);
+b.person(bkX + 0.84, 0.16, bkZ + 0.35, 232, 252, 116, false, false);
+for (let s = 0; s < 35; s++) {
+b.add(bkX + 0.4 + (Math.random() - 0.5) * 0.35, 0.17, bkZ + (Math.random() - 0.5) * 0.9, lr, lg, lb, 0.85, 6.8, false, null, true);
+}
+for (let r = 0; r < 120; r++) {
+b.add((Math.random() - 0.5) * 6.5, Math.random() * 3.4, (Math.random() - 0.5) * 12, lr, lg, lb, 0.38, 7.5, true, null, false);
+}
+const streetText = "creo atmósferas afectivas donde los cuerpos puedan habitar · ";
+const totalChars = streetText.length;
+const ringCenterX = 1.5, ringCenterZ = 0.0;
+const rings = new Array();
+rings.push({ y: 2.80, radius: 1.08, offset: 0, speed: 0.45 });
+rings.push({ y: 2.46, radius: 1.24, offset: 2.4, speed: 0.38 });
+for (let rIdx = 0; rIdx < rings.length; rIdx++) {
+const rg = rings[rIdx];
+for (let i = 0; i < totalChars; i++) {
+const ch = streetText[i];
+if (ch !== ' ') {
+const angle = (i / totalChars) * Math.PI * 2 + rg.offset;
+const x = ringCenterX + Math.cos(angle) * rg.radius;
+const z = ringCenterZ + Math.sin(angle) * rg.radius;
+const y = rg.y + Math.sin(angle) * 0.12;
+b.add(x, y, z, 232, 252, 116, 1.0, 14.0, false, ch, true);
+const last = b.list[b.list.length - 1];
+last.orbitAngle = angle;
+last.orbitRadius = rg.radius;
+last.orbitY = rg.y;
+last.orbitSpeed = rg.speed;
+}
+}
+}
+return b.list;
+}
+const roomPts = buildRoom();
+const streetPts = buildStreet();
+const totalPts = Math.max(roomPts.length, streetPts.length);
+const particles = new Array();
+for (let i = 0; i < totalPts; i++) {
+particles.push({
+room: roomPts[i % roomPts.length],
+street: streetPts[i % streetPts.length],
+sx: (Math.random() - 0.5) * 8,
+sy: Math.random() * 3.5,
+sz: (Math.random() - 0.5) * 8
+});
+}
+const audioRoom = document.getElementById('audioRoom');
+const audioStreet = document.getElementById('audioStreet');
+let step = 0, soundOn = false;
+let morph = 0, targetMorph = 0;
+let roomTextAlpha = 0, targetRoomText = 0;
+let streetTextAlpha = 0, targetStreetText = 0;
+audioRoom.volume = 0;
+audioStreet.volume = 0;
+function syncAudio() {
+if (soundOn) {
+audioRoom.play().catch(() => {});
+audioStreet.play().catch(() => {});
+sndEl.textContent = 'sonido : sí';
+} else {
+audioRoom.pause();
+audioStreet.pause();
+sndEl.textContent = 'sonido : no';
+}
+}
+sndEl.addEventListener('click', (e) => {
+e.stopPropagation();
+soundOn = !soundOn;
+syncAudio();
+});
+function applyStep(s) {
+if (s === 0) {
+targetMorph = 0;
+targetRoomText = 0;
+targetStreetText = 0;
+soundOn = false;
+titleEl.textContent = '1';
+} else if (s === 1) {
+soundOn = true;
+} else if (s === 2) {
+targetRoomText = 1;
+} else if (s === 3) {
+targetRoomText = 0;
+targetMorph = 1;
+titleEl.textContent = '2';
+} else if (s === 4) {
+targetStreetText = 1;
+}
+syncAudio();
+}
+const baseRotY = 4, rotX = -1;
+let zoom = 7.6;
+window.addEventListener('wheel', (e) => { zoom = Math.max(2.6, Math.min(12.5, zoom + e.deltaY * 0.004)); });
+window.addEventListener('click', () => {
+step = (step + 1) % 5;
+applyStep(step);
+});
+let time = 0;
+function render() {
+time += 0.005;
+morph += (targetMorph - morph) * 0.032;
+roomTextAlpha += (targetRoomText - roomTextAlpha) * 0.045;
+streetTextAlpha += (targetStreetText - streetTextAlpha) * 0.045;
+if (soundOn) {
+audioRoom.volume = Math.max(0, Math.min(1, 1 - morph));
+audioStreet.volume = Math.max(0, Math.min(1, morph));
+}
+ctx.fillStyle = '#1d191a';
+ctx.fillRect(0, 0, W, H);
+ctx.textAlign = 'center';
+ctx.textBaseline = 'middle';
+const rotY = (baseRotY - morph * 0.65) + Math.sin(time * 0.35) * 0.16;
+const currentRotX = (rotX + morph * 0.18) + Math.sin(time * 0.45) * 0.12;
+const breathe = Math.sin(time * 0.55) * 0.85;
+const cosY = Math.cos(rotY), sinY = Math.sin(rotY);
+const cosX = Math.cos(currentRotX), sinX = Math.sin(currentRotX);
+const fov = Math.min(W, H) * 0.95;
+const scatterAmt = Math.sin(morph * Math.PI) * 0.35;
+for (let i = 0; i < particles.length; i++) {
+const p = particles[i], rO = p.room, sO = p.street;
+let rbx = rO.bx;
+let rby = rO.by;
+let rbz = rO.bz;
+if (rO.isHuman) {
+const sway = Math.sin(time * 1.6 + rO.humanPhase);
+const lift = Math.max(0, rO.by - 0.62);
+rbx += sway * 0.025 * lift;
+rby += Math.cos(time * 2.2 + rO.humanPhase) * 0.012 * lift;
+rbz += Math.sin(time * 1.3 + rO.humanPhase) * 0.018 * lift;
+}
+let sbx = sO.bx;
+let sby = sO.by;
+let sbz = sO.bz;
+if (sO.isHuman) {
+const swayS = Math.sin(time * 1.5 + sO.humanPhase);
+const liftS = Math.max(0, sO.by - 0.45);
+sbx += swayS * 0.02 * liftS;
+sby += Math.cos(time * 2.0 + sO.humanPhase) * 0.01 * liftS;
+}
+let tx = rbx + (sbx - rbx) * morph + p.sx * scatterAmt;
+let ty = (rby - 0.85) + ((sby - 0.65) - (rby - 0.85)) * morph + p.sy * scatterAmt;
+let tz = rbz + (sbz - rbz) * morph + p.sz * scatterAmt;
+if (rO.float || sO.float) {
+tx += Math.sin(time * 1.2 + ty * 3 + tz) * 0.005;
+ty += Math.cos(time * 1.5 + tx * 4) * 0.005;
+}
+if (sO.orbitAngle !== undefined && morph > 0.05) {
+const ang = sO.orbitAngle - time * sO.orbitSpeed;
+const ox = 1.5 + Math.cos(ang) * sO.orbitRadius;
+const oz = Math.sin(ang) * sO.orbitRadius;
+const oy = (sO.orbitY + Math.sin(ang) * 0.12) - 0.65;
+tx = rbx + (ox - rbx) * morph + p.sx * scatterAmt;
+ty = (rby - 0.85) + (oy - (rby - 0.85)) * morph + p.sy * scatterAmt;
+tz = rbz + (oz - rbz) * morph + p.sz * scatterAmt;
+}
+const x1 = tx * cosY - tz * sinY;
+const z1 = tz * cosY + tx * sinY;
+const y2 = ty * cosX - z1 * sinX;
+const z2 = z1 * cosX + ty * sinX + zoom - breathe;
+if (z2 > 0.2) {
+const scale = fov / z2;
+const sx = W / 2 + x1 * scale;
+const sy = H / 2 - y2 * scale;
+const fog = Math.max(0, Math.min(1, 1 - (z2 - 4.5) / 11));
+const rAlpha = rO.isText ? rO.a * roomTextAlpha : rO.a;
+const sAlpha = sO.isText ? sO.a * streetTextAlpha : sO.a;
+const alpha = (rAlpha + (sAlpha - rAlpha) * morph) * fog;
+if (alpha > 0.03 && sx > -15 && sx < W + 15 && sy > -15 && sy < H + 15) {
+const cr = Math.round(rO.r + (sO.r - rO.r) * morph);
+const cg = Math.round(rO.g + (sO.g - rO.g) * morph);
+const cb = Math.round(rO.b + (sO.b - rO.b) * morph);
+const sz = rO.size + (sO.size - rO.size) * morph;
+const fontPx = Math.max(7, Math.round(sz * (scale / 135)));
+ctx.font = fontPx + 'px Georgia, serif';
+ctx.fillStyle = 'rgba(' + cr + ',' + cg + ',' + cb + ',' + alpha.toFixed(2) + ')';
+ctx.fillText(morph > 0.5 ? sO.ch : rO.ch, sx, sy);
+}
+}
+}
+requestAnimationFrame(render);
+}
+render();
+
+
+</script>
+</body>
+</html>
